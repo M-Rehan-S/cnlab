@@ -1,0 +1,218 @@
+===============================================================================
+CISCO NETWORKING ALL-LABS CLI BOILERPLATES (.TXT CHEATSHEET)
+===============================================================================
+
+-------------------------------------------------------------------------------
+1. SWITCH BASIC MANAGEMENT, SVI & VTY ACCESS (TELNET / SSH)
+-------------------------------------------------------------------------------
+! Switch Virtual Interface (SVI / Management IP)
+Switch> enable
+Switch# configure terminal
+Switch(config)# interface vlan 1
+Switch(config-if)# ip address 192.168.1.1 255.255.255.0
+Switch(config-if)# no shutdown
+Switch(config-if)# exit
+
+! Enable Password (Required for Remote Privileged Mode Access)
+Switch(config)# enable password cs
+! OR: Switch(config)# enable secret cs
+
+! Telnet VTY Lines Setup
+Switch(config)# line vty 0 15
+Switch(config-line)# password cisco
+Switch(config-line)# login
+Switch(config-line)# exit
+
+! SSH Setup (Requires Hostname, Domain Name, RSA Keys, Local User)
+Switch(config)# hostname lab01
+lab01(config)# ip domain-name fast-cn
+lab01(config)# crypto key generate rsa
+! When prompted for modulus size, enter: 1024
+lab01(config)# ip ssh version 2
+lab01(config)# username CS-FAST secret abc
+lab01(config)# line vty 0 15
+lab01(config-line)# transport input ssh
+lab01(config-line)# login local
+lab01(config-line)# exit
+
+! Client PC Command Prompt Connections
+PC> telnet 192.168.1.1
+PC> ssh -l CS-FAST 192.168.1.1
+
+-------------------------------------------------------------------------------
+2. ACCESS CONTROL LISTS (ACL) - LAB 07
+-------------------------------------------------------------------------------
+! Standard Numbered ACL (Source IP Filtering only, 1-99)
+Router(config)# access-list 10 deny host 10.0.0.2
+Router(config)# access-list 10 permit any
+Router(config)# interface FastEthernet 0/0
+Router(config-if)# ip access-group 10 out
+
+! Extended Named ACL - One-Way ICMP / Ping Blocking (Host-to-Host)
+Router(config)# ip access-list extended PING-ONEWAY
+Router(config-ext-nacl)# remark Block ICMP Echo from 40.0.0.2 to 10.0.0.2 and 30.0.0.2
+Router(config-ext-nacl)# deny icmp host 40.0.0.2 host 10.0.0.2 echo
+Router(config-ext-nacl)# deny icmp host 40.0.0.2 host 30.0.0.2 echo
+Router(config-ext-nacl)# permit ip any any
+Router(config-ext-nacl)# exit
+Router(config)# interface FastEthernet 0/0
+Router(config-if)# ip access-group PING-ONEWAY in
+
+! Extended Named ACL - Subnet-to-Subnet ICMP Blocking (Wildcard Masks)
+! Wildcard Mask Calculation: 255.255.255.255 - Subnet Mask
+! /8 (255.0.0.0) -> 0.255.255.255 | /24 (255.255.255.0) -> 0.0.0.255
+Router(config)# ip access-list extended MRK-BLOCK
+Router(config-ext-nacl)# deny icmp 10.0.0.0 0.255.255.255 30.0.0.0 0.255.255.255 echo
+Router(config-ext-nacl)# permit ip any any
+Router(config-ext-nacl)# exit
+Router(config)# interface FastEthernet 1/0
+Router(config-if)# ip access-group MRK-BLOCK in
+
+-------------------------------------------------------------------------------
+3. STATIC, DEFAULT & RIP ROUTING - LAB 09
+-------------------------------------------------------------------------------
+! Router Interface IP Configuration
+Router(config)# interface FastEthernet 0/0
+Router(config-if)# ip address 192.168.1.33 255.255.255.224
+Router(config-if)# no shutdown
+Router(config-if)# exit
+Router(config)# interface Serial 2/0
+Router(config-if)# ip address 192.168.1.65 255.255.255.224
+Router(config-if)# clock rate 64000
+Router(config-if)# no shutdown
+
+! Static Route Syntax: ip route <dest-net> <subnet-mask> <next-hop-ip>
+Router(config)# ip route 192.168.1.96 255.255.255.224 192.168.1.66
+
+! Default Static Route Syntax (Stub Routers): ip route 0.0.0.0 0.0.0.0 <next-hop-ip>
+Router(config)# ip route 0.0.0.0 0.0.0.0 192.168.1.221
+
+! Dynamic Routing: RIP Version 1 (Classful - No Subnet Mask in network command)
+Router(config)# router rip
+Router(config-router)# network 192.168.10.0
+Router(config-router)# passive-interface serial 0/0
+
+! Dynamic Routing: RIP Version 2 (Classless / VLSM Support)
+Router(config)# router rip
+Router(config-router)# version 2
+Router(config-router)# network 192.168.40.0
+Router(config-router)# network 192.168.50.0
+
+-------------------------------------------------------------------------------
+4. OSPF & BGP ROUTING PROTOCOLS - LAB 10
+-------------------------------------------------------------------------------
+! OSPF Single Area (Area 0) Configuration
+! Syntax: network <network-id> <wildcard-mask> area <area-id>
+Router(config)# router ospf 1
+Router(config-router)# network 10.0.0.0 0.255.255.255 area 0
+Router(config-router)# network 20.0.0.0 0.255.255.255 area 0
+Router(config-router)# network 30.0.0.0 0.255.255.255 area 0
+Router(config-router)# exit
+
+! External BGP (eBGP) Peering Configuration
+! Router 0 (AS 1)
+R0(config)# router bgp 1
+R0(config-router)# neighbor 172.16.0.2 remote-as 71
+R0(config-router)# network 10.0.0.0 mask 255.0.0.0
+R0(config-router)# exit
+
+! Router 1 (AS 71 - Transit AS)
+R1(config)# router bgp 71
+R1(config-router)# neighbor 172.16.0.1 remote-as 1
+R1(config-router)# neighbor 172.14.0.2 remote-as 79
+R1(config-router)# network 40.0.0.0 mask 255.0.0.0
+R1(config-router)# exit
+
+! Router 2 / Router 3 (AS 79)
+R3(config)# router bgp 79
+R3(config-router)# neighbor 172.14.0.1 remote-as 71
+R3(config-router)# network 40.0.0.0 mask 255.0.0.0
+R3(config-router)# exit
+
+-------------------------------------------------------------------------------
+5. WIRELESS SETUP & NAT/PAT CONFIGURATION - LAB 11
+-------------------------------------------------------------------------------
+! Wireless Router WRT300N Setup (Packet Tracer GUI)
+! 1. Web Browser URL: 192.168.0.1 (User/Pass: admin / admin)
+! 2. Basic Wireless: SSID = FastNetwork, Channel = Auto, Save Settings
+! 3. Wireless Security: Security Mode = WEP, Key 1 = 0123456789, Save Settings
+! 4. PC Hardware: Replace Ethernet module with WMP300N wireless card
+! 5. PC Connect: PC Wireless -> Connect -> Select FastNetwork -> Key 0123456789
+
+! Static NAT (1-to-1 Mapping)
+Router(config)# ip nat inside source static 192.168.3.1 200.0.0.10
+Router(config)# interface FastEthernet 0/0
+Router(config-if)# ip nat inside
+Router(config-if)# interface Serial 2/0
+Router(config-if)# ip nat outside
+
+! Dynamic NAT (Pool Mapping)
+Router(config)# ip nat pool NAT-POOL 209.165.200.226 209.165.200.240 netmask 255.255.255.224
+Router(config)# access-list 1 permit 192.168.0.0 0.255.255.255
+Router(config)# ip nat inside source list 1 pool NAT-POOL
+Router(config)# interface FastEthernet 0/1
+Router(config-if)# ip nat inside
+Router(config-if)# interface Serial 0/0/0
+Router(config-if)# ip nat outside
+
+! Port Address Translation (PAT / NAT Overload)
+Router(config)# access-list 1 permit 192.168.1.2 0.0.0.0
+Router(config)# access-list 1 permit 192.168.1.3 0.0.0.0
+Router(config)# access-list 1 deny any
+Router(config)# ip nat pool ccna 50.0.0.1 50.0.0.1 netmask 255.0.0.0
+Router(config)# ip nat inside source list 1 pool ccna overload
+Router(config)# interface FastEthernet 0/0
+Router(config-if)# ip nat inside
+Router(config)# interface Serial 2/0
+Router(config-if)# ip nat outside
+
+-------------------------------------------------------------------------------
+6. VLANS, TRUNKING & ROUTER-ON-A-STICK (ROAS) - LAB 12
+-------------------------------------------------------------------------------
+! Switch Configuration: Create VLANs & Assign Port Modes
+Switch(config)# vlan 10
+Switch(config-vlan)# name SALES
+Switch(config-vlan)# vlan 20
+Switch(config-vlan)# name IT
+Switch(config-vlan)# exit
+
+! Assign Access Ports (Hosts)
+Switch(config)# interface range fa0/1 - 2
+Switch(config-if-range)# switchport mode access
+Switch(config-if-range)# switchport access vlan 10
+
+Switch(config)# interface range fa0/3 - 4
+Switch(config-if-range)# switchport mode access
+Switch(config-if-range)# switchport access vlan 20
+
+! Configure Switch Trunk Link to Router
+Switch(config)# interface fa0/5
+Switch(config-if)# switchport mode trunk
+
+! Router-on-a-Stick (ROAS) Sub-interface Setup
+Router(config)# interface FastEthernet 0/0
+Router(config-if)# no shutdown
+Router(config-if)# exit
+
+! Sub-interface for VLAN 10 (Encapsulation BEFORE IP)
+Router(config)# interface FastEthernet 0/0.10
+Router(config-subif)# encapsulation dot1q 10
+Router(config-subif)# ip address 192.168.1.1 255.255.255.0
+
+! Sub-interface for VLAN 20
+Router(config)# interface FastEthernet 0/0.20
+Router(config-subif)# encapsulation dot1q 20
+Router(config-subif)# ip address 192.168.2.1 255.255.255.0
+
+-------------------------------------------------------------------------------
+7. DIAGNOSTIC & VERIFICATION COMMANDS
+-------------------------------------------------------------------------------
+Router# show ip route              ! Display IPv4 routing table
+Router# show ip interface brief    ! Display status and IPs of all interfaces
+Router# show ip protocols          ! Display active routing protocols & neighbors
+Router# show ip nat translations   ! Display active NAT/PAT translation table
+Router# show ip bgp summary        ! Display BGP peer status & received prefixes
+Router# show ip bgp neighbors      ! Display detailed BGP neighbor parameters
+Switch# show vlan brief            ! Display configured VLANs and port assignments
+Switch# show interfaces trunk      ! Display active 802.1Q trunk links
+===============================================================================
