@@ -190,4 +190,3 @@ Router# show ip bgp summary        ! Display BGP peer status & received prefixes
 Router# show ip bgp neighbors      ! Display detailed BGP neighbor parameters
 Switch# show vlan brief            ! Display configured VLANs and port assignments
 Switch# show interfaces trunk      ! Display active 802.1Q trunk links
-===============================================================================
